@@ -76,15 +76,20 @@ test('her habits show on 28 days in Objectifs', async ({ page, account }) => {
   await fitsTheWidth(page);
 });
 
-test('a server of tools is offered from the catalogue or by its address', async ({
+test('only Google, GitHub and Linear are offered to relate (spec 111)', async ({
   page,
   account,
 }) => {
   void account;
   await page.goto('/v3/reglages?t=connexions');
   await expect(page.getByText('Un serveur d’outils (MCP)')).toBeVisible();
-  await page.getByRole('button', { name: 'Un autre, par son adresse' }).click();
-  await expect(page.getByLabel('Adresse du serveur')).toBeVisible();
+  for (const name of ['Gmail', 'GitHub', 'Linear'])
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  // Google Drive and Google Agenda: once a service read by Jarvis, once a server of tools.
+  await expect(page.getByText('Google Drive', { exact: true })).toHaveCount(2);
+  for (const name of ['Notion', 'Zapier', 'Stripe', 'Agenda ICS'])
+    await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Un autre, par son adresse' })).toHaveCount(0);
   await fitsTheWidth(page);
 });
 

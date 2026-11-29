@@ -972,6 +972,15 @@ const GROUPS: { id: CatalogGroup; label: string }[] = [
   { id: 'money', label: 'Argent' },
   { id: 'design', label: 'Création' },
 ];
+/**
+ * What the screen offers to relate for now (spec 111): Google, GitHub and Linear, the ones checked
+ * end to end. The rest of the catalogue stays on the server; a connection she already has is
+ * always shown. Widen the list to show more.
+ */
+const OFFERED = new Set(['google-drive', 'gmail', 'google-calendar', 'github', 'linear']);
+const OFFERED_PROVIDERS = new Set(['google-calendar', 'google-drive']);
+/** Any other server by its address: hidden while the screen offers only the ones above. */
+const OFFER_OWN = false;
 const words = (one?: Provider['description']) =>
   !one ? '' : typeof one === 'string' ? one : (one.fr ?? one.en ?? '');
 /** The cards of a collection: one per service, as many across as the width allows. */
@@ -1176,62 +1185,64 @@ function Connections() {
       <Panel title="Relier un service" icon={<Link2 size={16} />}>
         <div className={gridClass}>
           {providers.isLoading && <Skeleton className="h-28" />}
-          {(providers.data ?? []).map((one) => (
-            <article key={one.id} className={cardClass}>
-              <div className="flex items-start gap-3">
-                <BrandLogo mark={one.logo} name={one.name} />
-                <span className="min-w-0 flex-1">
-                  <b className="block truncate font-semibold">{one.name}</b>
-                  <span className="line-clamp-3 text-[12.5px] text-bark">
-                    {words(one.description)}
+          {(providers.data ?? [])
+            .filter((one) => OFFERED_PROVIDERS.has(one.id))
+            .map((one) => (
+              <article key={one.id} className={cardClass}>
+                <div className="flex items-start gap-3">
+                  <BrandLogo mark={one.logo} name={one.name} />
+                  <span className="min-w-0 flex-1">
+                    <b className="block truncate font-semibold">{one.name}</b>
+                    <span className="line-clamp-3 text-[12.5px] text-bark">
+                      {words(one.description)}
+                    </span>
                   </span>
-                </span>
-              </div>
-              {adding?.id === one.id ? (
-                <form
-                  className="mt-auto grid gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (url.trim()) connect.mutate(one);
-                  }}
-                >
-                  <input
-                    className={inputClass}
-                    value={url}
-                    autoFocus
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://… (l’adresse de l’agenda)"
-                    aria-label={`Adresse pour ${one.name}`}
-                  />
-                  <span className="flex gap-2">
-                    <Button size="sm" tone="solid" disabled={!url.trim() || connect.isPending}>
-                      Relier
-                    </Button>
+                </div>
+                {adding?.id === one.id ? (
+                  <form
+                    className="mt-auto grid gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (url.trim()) connect.mutate(one);
+                    }}
+                  >
+                    <input
+                      className={inputClass}
+                      value={url}
+                      autoFocus
+                      onChange={(e) => setUrl(e.target.value)}
+                      placeholder="https://… (l’adresse de l’agenda)"
+                      aria-label={`Adresse pour ${one.name}`}
+                    />
+                    <span className="flex gap-2">
+                      <Button size="sm" tone="solid" disabled={!url.trim() || connect.isPending}>
+                        Relier
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        onClick={() => {
+                          setAdding(null);
+                          setUrl('');
+                        }}
+                      >
+                        Annuler
+                      </Button>
+                    </span>
+                  </form>
+                ) : (
+                  <span className="mt-auto">
                     <Button
                       size="sm"
-                      type="button"
-                      onClick={() => {
-                        setAdding(null);
-                        setUrl('');
-                      }}
+                      onClick={() => (one.needsAddress ? setAdding(one) : connect.mutate(one))}
+                      disabled={connect.isPending}
                     >
-                      Annuler
+                      Relier
                     </Button>
                   </span>
-                </form>
-              ) : (
-                <span className="mt-auto">
-                  <Button
-                    size="sm"
-                    onClick={() => (one.needsAddress ? setAdding(one) : connect.mutate(one))}
-                    disabled={connect.isPending}
-                  >
-                    Relier
-                  </Button>
-                </span>
-              )}
-            </article>
-          ))}
+                )}
+              </article>
+            ))}
         </div>
       </Panel>
       <ToolServers catalog={catalog.data ?? []} loading={catalog.isLoading} />
@@ -1286,7 +1297,7 @@ function ToolServers({ catalog, loading }: { catalog: CatalogServer[]; loading: 
         </div>
       )}
       {GROUPS.map((group) => {
-        const servers = catalog.filter((one) => one.group === group.id);
+        const servers = catalog.filter((one) => one.group === group.id && OFFERED.has(one.id));
         if (!servers.length) return null;
         return (
           <section key={group.id} className="border-b border-rule last:border-0">
@@ -1390,7 +1401,7 @@ function ToolServers({ catalog, loading }: { catalog: CatalogServer[]; loading: 
           </section>
         );
       })}
-      {own === null ? (
+      {!OFFER_OWN ? null : own === null ? (
         <div className="border-t border-rule px-4 py-3">
           <Button size="sm" onClick={() => setOwn({ name: '', url: '', secret: '' })}>
             Un autre, par son adresse

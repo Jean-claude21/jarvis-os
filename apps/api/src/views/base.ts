@@ -125,12 +125,21 @@ function tellModel(text, data) {
 function start(render) {
   host.on('ui/notifications/tool-result', (result) => render(result.structuredContent || null));
   host.on('ui/notifications/host-context-changed', (ctx) => context(ctx));
+  // Inside a host, an address opens through it: the view's frame may not open windows itself.
+  if (host.inside && !window.JARVIS_DATA) document.addEventListener('click', (event) => {
+    const a = event.target && event.target.closest && event.target.closest('a[href]');
+    if (!a || !/^https?:/i.test(a.href)) return;
+    event.preventDefault();
+    host.request('ui/open-link', { url: a.href }).catch(() => {});
+  });
   new ResizeObserver(() => host.notify('ui/notifications/size-changed', {
     width: Math.ceil(document.documentElement.scrollWidth), height: Math.ceil(document.documentElement.scrollHeight) })).observe(document.body);
   // A page given its data (outside a host, or framed by her web account) draws it at once.
   if (!host.inside || window.JARVIS_DATA) { render(window.JARVIS_DATA || null); return; }
-  host.request('ui/initialize', { protocolVersion: '2026-01-26', capabilities: {},
-    clientInfo: { name: 'jarvis-os-view', version: '0.5.0' }, appCapabilities: { availableDisplayModes: ['inline'] } })
+  // The handshake as the specification writes it (2026-01-26): \`appInfo\` and \`appCapabilities\`
+  // are required; a host refuses anything else and sends nothing after.
+  host.request('ui/initialize', { protocolVersion: '2026-01-26',
+    appInfo: { name: 'jarvis-os-view', version: '0.5.0' }, appCapabilities: { availableDisplayModes: ['inline'] } })
     .then((init) => { context(init && init.hostContext); host.notify('ui/notifications/initialized', {}); })
     .catch(() => {});
 }

@@ -6,6 +6,7 @@ import {
   connectorWithSecret,
   cutConnector,
   recordCall,
+  sameConnector,
   setOAuth,
   setProbe,
   type Actor,
@@ -234,6 +235,19 @@ export function connectorService(deps: {
 
     async add(actor: Actor, spaceId: string, input: ConnectorInput): Promise<Connector> {
       assertCallable(input.url, local);
+      // The same server already related here: that connection, checked again (and its key
+      // replaced when a new one is given) — never a second one beside it.
+      const same = await as(actor.person, (tx) =>
+        sameConnector(tx, spaceId, { name: input.name, url: input.url, protocol: input.protocol }),
+      );
+      if (same) {
+        if (input.secret) {
+          await as(actor.person, (tx) =>
+            changeConnector(tx, actor, same.id, { sealed: seal(deps.key, input.secret!) }),
+          );
+        }
+        return check(actor.person, same.id);
+      }
       const made = await as(actor.person, (tx) =>
         addConnector(tx, actor, {
           spaceId,

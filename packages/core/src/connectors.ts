@@ -99,13 +99,15 @@ export async function addConnector(
     provider?: string | null;
   },
 ): Promise<Connector> {
+  // A name is unique in its space: one already taken by another connection becomes « name (2) ».
+  const name = await freeName(tx, input.spaceId, input.name.trim());
   const { rows } = await tx.query(
     `insert into connector (id, space_id, name, url, auth, header_name, secret_sealed, created_by, protocol, provider)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning ${columns}`,
     [
       prefixedId('con'),
       input.spaceId,
-      input.name.trim(),
+      name,
       input.url.trim(),
       input.auth,
       input.headerName ?? null,
@@ -127,6 +129,37 @@ export async function addConnector(
 }
 
 /** The connectors of these spaces, without their secrets. */
+/** The name itself when free in the space, else the first « name (n) » that is. */
+async function freeName(tx: Tx, spaceId: string, name: string): Promise<string> {
+  const { rows } = await tx.query<{ name: string }>(
+    `select name from connector where space_id = $1 and (name = $2 or name like $3)`,
+    [spaceId, name, `${name.replace(/[\\%_]/g, '\\$&')} (%)`],
+  );
+  const taken = new Set(rows.map((one) => one.name));
+  if (!taken.has(name)) return name;
+  for (let n = 2; ; n += 1) {
+    const next = `${name.slice(0, 74)} (${n})`;
+    if (!taken.has(next)) return next;
+  }
+}
+
+/**
+ * Her connection in a space of this name that reaches this address the same way, if she has one:
+ * relating the same thing twice. Another name is another connection (another account, another key).
+ */
+export async function sameConnector(
+  tx: Tx,
+  spaceId: string,
+  input: { name: string; url: string; protocol: 'mcp' | 'http' | 'api' },
+): Promise<Connector | null> {
+  const { rows } = await tx.query(
+    `select ${columns} from connector
+      where space_id = $1 and name = $2 and url = $3 and protocol = $4 limit 1`,
+    [spaceId, input.name.trim(), input.url.trim(), input.protocol],
+  );
+  return rows[0] ? connectorOf(rows[0]) : null;
+}
+
 export async function connectorsOf(tx: Tx, spaceIds: string[]): Promise<Connector[]> {
   const { rows } = await tx.query(
     `select ${columns} from connector where space_id = any($1) order by name, id`,

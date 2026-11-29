@@ -364,6 +364,7 @@ export {
   connectorWithSecret,
   cutConnector,
   recordCall,
+  sameConnector,
   setOAuth,
   setProbe,
   type Connector,

@@ -12,6 +12,7 @@ import {
   type Connector,
   type Probe,
   readIcs,
+  sameConnector,
   save,
   zoneOf,
   type SaveInput,
@@ -167,10 +168,21 @@ export function relay(deps: RelayDeps) {
     }
     // Google's sign-in needs this server's client: said before anything is added.
     if (provider.auth === 'oauth2-google') google();
+    // The same source already related here: that connection, signed in again if it must be.
+    const name = (given.name ?? provider.name).trim().slice(0, 80);
+    const same = await as(actor.person, (tx) =>
+      sameConnector(tx, spaceId, { name, url, protocol: 'api' }),
+    );
+    if (same && same.provider === provider.id) {
+      const checked = await check(actor.person, same.id);
+      if (provider.auth === 'oauth2-google' && checked.state !== 'connected')
+        return { connection: checked, signIn: signInUrl(actor.person, same.id, provider) };
+      return { connection: checked };
+    }
     const made = await as(actor.person, (tx) =>
       addConnector(tx, actor, {
         spaceId,
-        name: (given.name ?? provider.name).trim().slice(0, 80),
+        name,
         url,
         auth: provider.auth === 'oauth2-google' ? 'oauth' : 'none',
         protocol: 'api',

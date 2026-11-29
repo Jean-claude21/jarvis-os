@@ -169,3 +169,43 @@ describe('her connectors', () => {
     expect(left.body.map((one) => one.name)).toEqual(['Bad notes']);
   });
 });
+
+// Spec 112: relating the same thing twice is the same connection; a name already taken by another
+// server gets « (2) » — never the database's refusal on her screen.
+describe('relating twice', () => {
+  it('gives back the same connection, and its new key, for the same name and address', async () => {
+    const ade = await signUp('Ade');
+    const first = await ade.json<{ id: string; state: string }>('/api/connectors', {
+      name: 'Notes',
+      url,
+      auth: 'bearer',
+      secret: 'not-the-key',
+    });
+    expect(first.body.state).toBe('refused');
+    const again = await ade.json<{ id: string; state: string; name: string }>('/api/connectors', {
+      name: 'Notes',
+      url,
+      auth: 'bearer',
+      secret: KEY,
+    });
+    expect(again.status).toBe(201);
+    expect(again.body).toMatchObject({ id: first.body.id, name: 'Notes', state: 'connected' });
+
+    const other = await ade.json<{ id: string; name: string }>('/api/connectors', {
+      name: 'Notes',
+      url: `${url}?other`,
+      auth: 'bearer',
+      secret: KEY,
+    });
+    expect(other.status).toBe(201);
+    expect(other.body.name).toBe('Notes (2)');
+    const third = await ade.json<{ name: string }>('/api/connectors', {
+      name: 'Notes',
+      url: `${url}?third`,
+      auth: 'none',
+    });
+    expect(third.body.name).toBe('Notes (3)');
+    const mine = await ade.json<{ name: string }[]>('/api/connectors');
+    expect(mine.body.map((one) => one.name).sort()).toEqual(['Notes', 'Notes (2)', 'Notes (3)']);
+  });
+});
